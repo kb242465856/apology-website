@@ -1,0 +1,1203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>对不起 💕</title>
+<style>
+/* ============================================================
+   RESET & BASE
+   ============================================================ */
+*{margin:0;padding:0;box-sizing:border-box}
+
+body{
+  min-height:100vh;
+  background:linear-gradient(135deg,#0f0c29,#302b63,#24243e);
+  font-family:'PingFang SC','Microsoft YaHei',sans-serif;
+  overflow:hidden;
+  user-select:none;
+  -webkit-user-select:none;
+  -webkit-tap-highlight-color:transparent;
+}
+
+/* ============================================================
+   CANVAS LAYERS
+   ============================================================ */
+#stars-canvas,#petals-canvas{
+  position:fixed;top:0;left:0;width:100%;height:100%;
+  pointer-events:none;
+}
+#stars-canvas{z-index:0}
+#petals-canvas{z-index:1}
+
+/* ============================================================
+   TOP BAR (name input + sound toggle)
+   ============================================================ */
+.top-bar{
+  position:fixed;top:0;left:0;right:0;z-index:100;
+  display:flex;align-items:center;justify-content:center;
+  padding:12px 16px;gap:10px;
+  background:linear-gradient(180deg,rgba(0,0,0,.45),transparent);
+}
+.name-input{
+  background:rgba(255,255,255,.08);
+  border:1px solid rgba(255,255,255,.18);
+  border-radius:20px;padding:7px 16px;
+  color:#fff;font-size:14px;text-align:center;
+  width:160px;outline:none;
+  backdrop-filter:blur(10px);
+  transition:all .3s;
+}
+.name-input:focus{border-color:#ff6b9d;box-shadow:0 0 20px rgba(255,107,157,.3)}
+.name-input::placeholder{color:rgba(255,255,255,.35)}
+.name-label{color:rgba(255,255,255,.55);font-size:13px;white-space:nowrap}
+.sound-btn{
+  background:rgba(255,255,255,.08);
+  border:1px solid rgba(255,255,255,.18);
+  border-radius:50%;width:36px;height:36px;
+  color:#fff;font-size:18px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  transition:all .3s;backdrop-filter:blur(10px);
+}
+.sound-btn:hover{background:rgba(255,255,255,.18)}
+.sound-btn.muted{opacity:.5}
+
+/* ============================================================
+   MAIN STAGE (3D perspective for page flip)
+   ============================================================ */
+.stage{
+  position:fixed;top:0;left:0;width:100%;height:100%;
+  display:flex;align-items:center;justify-content:center;
+  perspective:1800px;z-index:10;
+}
+
+/* ============================================================
+   PAGE CONTAINER — each page is a card
+   ============================================================ */
+.page{
+  position:absolute;
+  width:min(500px,90vw);
+  min-height:460px;
+  background:rgba(255,255,255,.05);
+  backdrop-filter:blur(24px);
+  -webkit-backdrop-filter:blur(24px);
+  border:1px solid rgba(255,255,255,.12);
+  border-radius:24px;
+  padding:40px 32px 36px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;
+  box-shadow:0 8px 60px rgba(255,100,150,.15),0 2px 20px rgba(0,0,0,.3);
+  transition:transform .65s cubic-bezier(.4,0,.2,1),opacity .65s cubic-bezier(.4,0,.2,1);
+  transform-origin:left center;
+  will-change:transform,opacity;
+}
+
+/* page states */
+.page.hidden-left{
+  transform:rotateY(-95deg) translateX(-120px) scale(.88);
+  opacity:0;pointer-events:none;
+}
+.page.hidden-right{
+  transform:rotateY(95deg) translateX(120px) scale(.88);
+  opacity:0;pointer-events:none;
+}
+.page.active{
+  transform:rotateY(0deg) translateX(0) scale(1);
+  opacity:1;pointer-events:auto;
+}
+
+/* flip direction classes */
+.page.flip-forward{
+  animation:flipOutLeft .6s cubic-bezier(.4,0,.2,1) forwards;
+}
+.page.flip-backward{
+  animation:flipOutRight .6s cubic-bezier(.4,0,.2,1) forwards;
+}
+.page.flip-enter-forward{
+  animation:flipInRight .6s cubic-bezier(.4,0,.2,1) forwards;
+}
+.page.flip-enter-backward{
+  animation:flipInLeft .6s cubic-bezier(.4,0,.2,1) forwards;
+}
+
+@keyframes flipOutLeft{
+  0%{transform:rotateY(0) translateX(0) scale(1);opacity:1}
+  100%{transform:rotateY(-95deg) translateX(-120px) scale(.88);opacity:0}
+}
+@keyframes flipInRight{
+  0%{transform:rotateY(95deg) translateX(120px) scale(.88);opacity:0}
+  100%{transform:rotateY(0) translateX(0) scale(1);opacity:1}
+}
+@keyframes flipOutRight{
+  0%{transform:rotateY(0) translateX(0) scale(1);opacity:1}
+  100%{transform:rotateY(95deg) translateX(120px) scale(.88);opacity:0}
+}
+@keyframes flipInLeft{
+  0%{transform:rotateY(-95deg) translateX(-120px) scale(.88);opacity:0}
+  100%{transform:rotateY(0) translateX(0) scale(1);opacity:1}
+}
+
+/* common page inner elements */
+.page-emoji{font-size:52px;margin-bottom:10px}
+.page-title{
+  font-size:26px;font-weight:700;margin-bottom:6px;
+  background:linear-gradient(135deg,#ff6b9d,#c44dff,#ff6b9d);
+  background-size:200% auto;-webkit-background-clip:text;
+  -webkit-text-fill-color:transparent;background-clip:text;
+  animation:gradientShift 3s ease-in-out infinite;
+}
+@keyframes gradientShift{
+  0%,100%{background-position:0% center}
+  50%{background-position:200% center}
+}
+.page-desc{
+  color:rgba(255,255,255,.45);font-size:13px;margin-bottom:18px;letter-spacing:1px
+}
+.page-text{
+  color:rgba(255,255,255,.78);font-size:15px;line-height:2;margin-bottom:20px
+}
+.page-text .hl{color:#ff6b9d;font-weight:600}
+
+/* decor line at top of each page */
+.page::before{
+  content:'';position:absolute;top:0;left:50%;transform:translateX(-50%);
+  width:60px;height:3px;
+  background:linear-gradient(90deg,transparent,#ff6b9d,#c44dff,#ff6b9d,transparent);
+  border-radius:0 0 3px 3px;
+  animation:shimmerLine 2s ease-in-out infinite;
+}
+@keyframes shimmerLine{
+  0%,100%{width:60px;opacity:.6}
+  50%{width:140px;opacity:1}
+}
+
+/* ============================================================
+   BUTTONS
+   ============================================================ */
+.btn{
+  padding:11px 26px;border-radius:50px;font-size:14px;font-weight:600;
+  border:none;cursor:pointer;letter-spacing:.5px;
+  transition:all .35s cubic-bezier(.22,.61,.36,1);
+  position:relative;overflow:hidden;
+}
+.btn-primary{
+  background:linear-gradient(135deg,#ff6b9d,#c44dff);
+  color:#fff;box-shadow:0 4px 25px rgba(255,100,150,.4);
+}
+.btn-primary:hover{transform:translateY(-2px) scale(1.03);box-shadow:0 8px 40px rgba(255,100,150,.55)}
+.btn-ghost{
+  background:rgba(255,255,255,.08);color:rgba(255,255,255,.8);
+  border:1px solid rgba(255,255,255,.18);
+}
+.btn-ghost:hover{background:rgba(255,255,255,.16);transform:translateY(-2px)}
+.ripple{
+  position:absolute;border-radius:50%;
+  background:rgba(255,255,255,.4);
+  transform:scale(0);animation:rippleAnim .7s ease-out forwards;pointer-events:none;
+}
+@keyframes rippleAnim{to{transform:scale(4);opacity:0}}
+
+/* ============================================================
+   BOTTOM NAV
+   ============================================================ */
+.bottom-nav{
+  position:fixed;bottom:20px;left:50%;transform:translateX(-50%);
+  display:flex;gap:10px;align-items:center;z-index:100;
+  background:rgba(0,0,0,.35);backdrop-filter:blur(16px);
+  border:1px solid rgba(255,255,255,.1);
+  border-radius:50px;padding:8px 16px;
+}
+.nav-dot{
+  width:10px;height:10px;border-radius:50%;
+  background:rgba(255,255,255,.25);
+  cursor:pointer;transition:all .35s;
+  border:none;outline:none;
+}
+.nav-dot.current{background:#ff6b9d;box-shadow:0 0 14px rgba(255,107,157,.7);width:28px;border-radius:10px}
+.nav-arrow{
+  background:none;border:none;color:rgba(255,255,255,.6);
+  font-size:18px;cursor:pointer;padding:4px 8px;transition:color .3s;
+}
+.nav-arrow:hover{color:#fff}
+
+/* ============================================================
+   TOAST
+   ============================================================ */
+.toast{
+  position:fixed;top:30px;left:50%;transform:translateX(-50%) translateY(-130px);
+  background:rgba(255,107,157,.92);color:#fff;
+  padding:13px 28px;border-radius:50px;font-size:15px;font-weight:600;
+  z-index:300;box-shadow:0 8px 40px rgba(255,100,150,.45);
+  transition:transform .5s cubic-bezier(.22,.61,.36,1);
+  letter-spacing:1px;pointer-events:none;
+}
+.toast.show{transform:translateX(-50%) translateY(0)}
+
+/* ============================================================
+   HEART BURST
+   ============================================================ */
+.heart-burst{
+  position:fixed;pointer-events:none;z-index:250;
+  font-size:28px;
+  animation:heartPop 1.2s ease-out forwards;
+}
+@keyframes heartPop{
+  0%{transform:translate(0,0) scale(0);opacity:1}
+  30%{transform:translate(var(--dx1),var(--dy1)) scale(1.4);opacity:1}
+  100%{transform:translate(var(--dx2),var(--dy2)) scale(0);opacity:0}
+}
+
+/* ============================================================
+   CAT ANIMATION
+   ============================================================ */
+.cat{
+  position:fixed;z-index:50;pointer-events:none;
+  font-size:42px;
+  animation:catWalkAcross 12s linear forwards;
+}
+@keyframes catWalkAcross{
+  0%{transform:translateX(-100px) translateY(0) scaleX(1)}
+  10%{transform:translateX(8vw) translateY(-6px) scaleX(1)}
+  20%{transform:translateX(18vw) translateY(0) scaleX(1)}
+  45%{transform:translateX(45vw) translateY(-10px) scaleX(1)}
+  55%{transform:translateX(55vw) translateY(0) scaleX(1)}
+  80%{transform:translateX(78vw) translateY(-6px) scaleX(1)}
+  100%{transform:translateX(105vw) translateY(0) scaleX(1)}
+}
+
+/* ============================================================
+   PAGE 2: MEMORY ALBUM
+   ============================================================ */
+.album-grid{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:10px;
+  width:100%;margin-bottom:16px;
+}
+.memory-card{
+  aspect-ratio:1;
+  perspective:600px;cursor:pointer;
+}
+.memory-card-inner{
+  width:100%;height:100%;position:relative;
+  transition:transform .6s cubic-bezier(.22,.61,.36,1);
+  transform-style:preserve-3d;
+}
+.memory-card.flipped .memory-card-inner{transform:rotateY(180deg)}
+.memory-card-front,.memory-card-back{
+  position:absolute;inset:0;border-radius:12px;
+  display:flex;align-items:center;justify-content:center;
+  backface-visibility:hidden;
+  border:1px solid rgba(255,255,255,.15);
+  font-size:13px;text-align:center;padding:8px;
+}
+.memory-card-front{
+  background:rgba(255,255,255,.06);
+  font-size:32px;color:#fff;
+}
+.memory-card-back{
+  background:rgba(255,107,157,.15);
+  transform:rotateY(180deg);
+  color:rgba(255,255,255,.8);
+  font-size:12px;line-height:1.6;
+}
+
+/* ============================================================
+   PAGE 3: LOVE LETTER (typewriter)
+   ============================================================ */
+.love-letter{
+  background:rgba(255,255,255,.04);border-radius:16px;
+  padding:20px 22px;text-align:left;width:100%;
+  min-height:160px;margin-bottom:16px;
+  border:1px solid rgba(255,255,255,.08);
+  color:rgba(255,255,255,.82);font-size:15px;line-height:2.2;
+  letter-spacing:.5px;
+}
+.typewriter-cursor{
+  display:inline-block;width:2px;height:16px;
+  background:#ff6b9d;margin-left:2px;vertical-align:text-bottom;
+  animation:cursorBlink .8s step-end infinite;
+}
+@keyframes cursorBlink{50%{opacity:0}}
+
+/* ============================================================
+   PAGE 4: MINI GAME
+   ============================================================ */
+.game-container{
+  position:relative;width:100%;height:280px;
+  background:rgba(0,0,0,.2);border-radius:16px;
+  overflow:hidden;margin-bottom:12px;
+  border:1px solid rgba(255,255,255,.1);
+}
+.game-score{
+  position:absolute;top:10px;left:50%;transform:translateX(-50%);
+  color:#fff;font-size:20px;font-weight:700;z-index:5;
+}
+.game-score span{color:#ff6b9d;font-size:28px}
+.game-basket{
+  position:absolute;bottom:10px;width:70px;height:50px;
+  font-size:40px;text-align:center;line-height:50px;
+  transition:left .05s;z-index:5;
+}
+.game-heart{
+  position:absolute;font-size:28px;z-index:4;
+  animation:heartFall linear forwards;
+}
+@keyframes heartFall{
+  0%{transform:translateY(-60px) rotate(0deg)}
+  100%{transform:translateY(320px) rotate(360deg)}
+}
+.game-overlay{
+  position:absolute;inset:0;display:flex;align-items:center;
+  justify-content:center;z-index:10;
+  background:rgba(0,0,0,.55);border-radius:16px;
+  flex-direction:column;gap:12px;
+}
+.game-overlay.hidden{display:none}
+.game-win-text{color:#ff6b9d;font-size:24px;font-weight:700}
+
+/* ============================================================
+   PAGE 5: PROMISE SIGNATURE
+   ============================================================ */
+.promise-terms{
+  background:rgba(255,255,255,.04);border-radius:14px;
+  padding:16px 18px;text-align:left;width:100%;margin-bottom:14px;
+  border:1px solid rgba(255,255,255,.08);
+  color:rgba(255,255,255,.7);font-size:13px;line-height:2;
+}
+.promise-terms li{list-style:none;padding-left:16px;position:relative}
+.promise-terms li::before{content:'☐';position:absolute;left:0;color:#ff6b9d;font-size:11px}
+.signature-pad{
+  width:100%;height:100px;background:rgba(255,255,255,.05);
+  border-radius:12px;border:1px dashed rgba(255,255,255,.2);
+  cursor:crosshair;margin-bottom:10px;
+}
+.signature-label{color:rgba(255,255,255,.35);font-size:12px;margin-bottom:8px}
+.stamp{
+  display:inline-block;padding:8px 22px;border-radius:8px;
+  border:2px solid #ff4d4d;color:#ff4d4d;font-weight:900;
+  font-size:18px;transform:rotate(-8deg);letter-spacing:2px;
+  animation:stampPress .6s cubic-bezier(.22,.61,.36,1);
+  background:rgba(255,50,50,.08);
+}
+@keyframes stampPress{
+  0%{transform:rotate(-8deg) scale(3);opacity:0}
+  60%{transform:rotate(-8deg) scale(.9);opacity:1}
+  100%{transform:rotate(-8deg) scale(1);opacity:1}
+}
+
+/* ============================================================
+   PAGE 6: FINALE
+   ============================================================ */
+.big-heart{
+  font-size:100px;
+  animation:bigHeartBeat 1s ease-in-out infinite;
+}
+@keyframes bigHeartBeat{
+  0%,100%{transform:scale(1)}
+  15%{transform:scale(1.15)}
+  30%{transform:scale(1)}
+  45%{transform:scale(1.1)}
+  60%{transform:scale(1)}
+}
+.firework{
+  position:fixed;pointer-events:none;z-index:200;
+  width:4px;height:4px;border-radius:50%;
+  animation:fireworkBurst 1.5s ease-out forwards;
+}
+@keyframes fireworkBurst{
+  0%{transform:translate(0,0) scale(1);opacity:1}
+  100%{transform:translate(var(--fx),var(--fy)) scale(0);opacity:0}
+}
+
+/* ============================================================
+   RESPONSIVE
+   ============================================================ */
+@media(max-width:600px){
+  .page{padding:28px 18px 24px;min-height:380px;border-radius:20px}
+  .page-emoji{font-size:40px}
+  .page-title{font-size:22px}
+  .page-text{font-size:13px;line-height:1.8}
+  .album-grid{grid-template-columns:repeat(3,1fr);gap:6px}
+  .memory-card-front{font-size:24px}
+  .love-letter{font-size:13px;padding:14px}
+  .game-container{height:220px}
+  .big-heart{font-size:70px}
+  .top-bar{padding:8px 10px}
+  .name-input{width:120px;font-size:12px}
+  .bottom-nav{padding:6px 12px;gap:6px}
+}
+</style>
+</head>
+<body>
+
+<!-- ========== CANVAS LAYERS ========== -->
+<canvas id="stars-canvas"></canvas>
+<canvas id="petals-canvas"></canvas>
+
+<!-- ========== TOP BAR ========== -->
+<div class="top-bar">
+  <span class="name-label">致：</span>
+  <input class="name-input" id="nameInput" placeholder="宝贝" maxlength="12">
+  <button class="sound-btn muted" id="soundBtn" title="音效开关">🔇</button>
+</div>
+
+<!-- ========== TOAST ========== -->
+<div class="toast" id="toast"></div>
+
+<!-- ========== MAIN STAGE ========== -->
+<div class="stage" id="stage">
+
+  <!-- PAGE 1: COVER / APOLOGY -->
+  <div class="page active" data-page="0" id="page0">
+    <div class="page-emoji">🥺👉👈</div>
+    <h1 class="page-title">对不起，<span class="gf-name">宝贝</span></h1>
+    <p class="page-desc">—— 一封认真的道歉信 ——</p>
+    <p class="page-text">
+      我知道我<span class="hl">做错了</span>。<br>
+      我不该惹你生气，不该让你难过。<br>
+      你是我生命中最<span class="hl">珍贵</span>的人，<br>
+      你的笑容是我每天最想看到的东西。
+    </p>
+    <button class="btn btn-primary" onclick="burstHearts(window.innerWidth/2,window.innerHeight/2,22);showToast('💕 对不起，请原谅我！')">
+      💝 原谅我吧
+    </button>
+  </div>
+
+  <!-- PAGE 2: MEMORY ALBUM -->
+  <div class="page hidden-right" data-page="1" id="page1">
+    <div class="page-emoji">📸</div>
+    <h1 class="page-title">我们的回忆</h1>
+    <p class="page-desc">—— 点击卡片翻转看看 ——</p>
+    <div class="album-grid" id="albumGrid">
+      <!-- filled by JS -->
+    </div>
+    <p style="color:rgba(255,255,255,.4);font-size:12px">每一张都是和<span class="gf-name">宝贝</span>的甜蜜 💕</p>
+  </div>
+
+  <!-- PAGE 3: LOVE LETTER -->
+  <div class="page hidden-right" data-page="2" id="page2">
+    <div class="page-emoji">💌</div>
+    <h1 class="page-title">写给你的情书</h1>
+    <p class="page-desc">—— 每一个字都是真心 ——</p>
+    <div class="love-letter" id="loveLetter">
+      <span id="typewriterText"></span><span class="typewriter-cursor" id="typewriterCursor"></span>
+    </div>
+    <button class="btn btn-ghost" id="restartLetter" style="display:none" onclick="startTypewriter()">🔄 再看一遍</button>
+  </div>
+
+  <!-- PAGE 4: MINI GAME -->
+  <div class="page hidden-right" data-page="3" id="page3">
+    <div class="page-emoji">🎮</div>
+    <h1 class="page-title">哄她开心</h1>
+    <p class="page-desc">—— 移动鼠标/手指接住爱心 ——</p>
+    <div class="game-container" id="gameContainer">
+      <div class="game-score">💖 <span id="gameScore">0</span> / 10</div>
+      <div class="game-basket" id="gameBasket">🧺</div>
+      <div class="game-overlay" id="gameStartOverlay">
+        <p style="color:#fff;font-size:16px">接住掉落的爱心吧！</p>
+        <button class="btn btn-primary" onclick="startGame()">🎯 开始</button>
+      </div>
+      <div class="game-overlay hidden" id="gameWinOverlay">
+        <p class="game-win-text">🎉 你原谅我了！</p>
+        <p style="color:#fff;font-size:15px"><span class="gf-name">宝贝</span>，我会用一生来爱你 💍</p>
+        <button class="btn btn-primary" onclick="burstHearts(window.innerWidth/2,window.innerHeight/2,40);resetGame()">💖 再来一次</button>
+      </div>
+    </div>
+    <p style="color:rgba(255,255,255,.4);font-size:12px">移动鼠标或手指来接住爱心哦～</p>
+  </div>
+
+  <!-- PAGE 5: PROMISE -->
+  <div class="page hidden-right" data-page="4" id="page4">
+    <div class="page-emoji">📜</div>
+    <h1 class="page-title">承诺书</h1>
+    <p class="page-desc">—— 签字画押，永远有效 ——</p>
+    <ul class="promise-terms">
+      <li>我承诺再也不惹<span class="gf-name">宝贝</span>生气</li>
+      <li>我承诺每天都说爱<span class="gf-name">宝贝</span></li>
+      <li>我承诺吵架先低头认错</li>
+      <li>我承诺永远把<span class="gf-name">宝贝</span>放在第一位</li>
+      <li>我承诺用一生去珍惜<span class="gf-name">宝贝</span></li>
+    </ul>
+    <p class="signature-label">✍️ 请在这里签字：</p>
+    <canvas class="signature-pad" id="signaturePad"></canvas>
+    <div style="display:flex;gap:10px">
+      <button class="btn btn-ghost" onclick="clearSignature()">🔄 重签</button>
+      <button class="btn btn-primary" id="signBtn" onclick="signPromise()">✒️ 签字画押</button>
+    </div>
+    <div id="stampArea" style="margin-top:10px;min-height:40px"></div>
+  </div>
+
+  <!-- PAGE 6: FINALE -->
+  <div class="page hidden-right" data-page="5" id="page5">
+    <div class="big-heart">💖</div>
+    <h1 class="page-title">谢谢<span class="gf-name">宝贝</span></h1>
+    <p class="page-desc">—— 你是我这辈子最对的决定 ——</p>
+    <p class="page-text">
+      从今往后，<br>
+      换我更加<span class="hl">珍惜</span>你、<span class="hl">宠你</span>、<span class="hl">爱你</span>。<br>
+      你永远是我的<span class="hl">小公主</span> 👸✨
+    </p>
+    <button class="btn btn-primary" onclick="burstHearts(window.innerWidth/2,window.innerHeight/2,50);showToast('💝 永远爱你，我的'+(gfName||'宝贝')+'！')">
+      💕 我也爱你
+    </button>
+  </div>
+
+</div>
+
+<!-- ========== BOTTOM NAV ========== -->
+<div class="bottom-nav">
+  <button class="nav-arrow" onclick="prevPage()" title="上一页">◀</button>
+  <button class="nav-dot current" data-dot="0" onclick="goToPage(0)"></button>
+  <button class="nav-dot" data-dot="1" onclick="goToPage(1)"></button>
+  <button class="nav-dot" data-dot="2" onclick="goToPage(2)"></button>
+  <button class="nav-dot" data-dot="3" onclick="goToPage(3)"></button>
+  <button class="nav-dot" data-dot="4" onclick="goToPage(4)"></button>
+  <button class="nav-dot" data-dot="5" onclick="goToPage(5)"></button>
+  <button class="nav-arrow" onclick="nextPage()" title="下一页">▶</button>
+</div>
+
+<script>
+// ============================================================
+// GLOBAL STATE
+// ============================================================
+let currentPage = 0;
+const TOTAL_PAGES = 6;
+let gfName = localStorage.getItem('apology_gf_name') || '';
+let isTransitioning = false;
+
+// ============================================================
+// NAME SYSTEM
+// ============================================================
+const nameInput = document.getElementById('nameInput');
+if (gfName) nameInput.value = gfName;
+
+function updateAllNames() {
+  document.querySelectorAll('.gf-name').forEach(el => {
+    el.textContent = gfName || '宝贝';
+  });
+  nameInput.value = gfName;
+  // also update page0 title
+  const page0Title = document.querySelector('#page0 .page-title');
+  // handled by gf-name span inside
+}
+
+nameInput.addEventListener('input', () => {
+  gfName = nameInput.value.trim();
+  localStorage.setItem('apology_gf_name', gfName);
+  updateAllNames();
+});
+updateAllNames();
+
+// ============================================================
+// SOUND TOGGLE (Web Audio API - gentle chime)
+// ============================================================
+let audioCtx = null;
+let soundOn = false;
+const soundBtn = document.getElementById('soundBtn');
+
+function initAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+}
+
+function playChime(freq = 880, duration = 0.3) {
+  if (!soundOn || !audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.type = 'sine'; osc.frequency.value = freq;
+  gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+  osc.start(); osc.stop(audioCtx.currentTime + duration);
+}
+
+soundBtn.addEventListener('click', () => {
+  initAudio();
+  soundOn = !soundOn;
+  soundBtn.classList.toggle('muted', !soundOn);
+  soundBtn.textContent = soundOn ? '🔊' : '🔇';
+  if (soundOn) playChime(660, 0.2);
+});
+
+// ============================================================
+// PAGE NAVIGATION
+// ============================================================
+const dots = document.querySelectorAll('.nav-dot');
+const pages = document.querySelectorAll('.page');
+
+function updateDots() {
+  dots.forEach(d => d.classList.toggle('current', parseInt(d.dataset.dot) === currentPage));
+}
+
+function flipPage(from, to, direction) {
+  // direction: 1 = forward, -1 = backward
+  const oldPage = document.getElementById('page' + from);
+  const newPage = document.getElementById('page' + to);
+
+  // Remove old animation classes
+  oldPage.classList.remove('flip-forward','flip-backward','flip-enter-forward','flip-enter-backward');
+  newPage.classList.remove('flip-forward','flip-backward','flip-enter-forward','flip-enter-backward');
+
+  // Force reflow
+  void oldPage.offsetWidth;
+
+  if (direction === 1) {
+    oldPage.classList.add('flip-forward');
+    newPage.classList.add('flip-enter-forward');
+  } else {
+    oldPage.classList.add('flip-backward');
+    newPage.classList.add('flip-enter-backward');
+  }
+
+  oldPage.classList.remove('active');
+  newPage.classList.add('active');
+
+  updateDots();
+
+  if (soundOn) playChime(600 + to * 60, 0.25);
+}
+
+function goToPage(target) {
+  if (isTransitioning || target === currentPage || target < 0 || target >= TOTAL_PAGES) return;
+  isTransitioning = true;
+  const direction = target > currentPage ? 1 : -1;
+  flipPage(currentPage, target, direction);
+  currentPage = target;
+
+  // Page-specific init
+  if (target === 2) startTypewriter();
+  if (target === 3) resetGame();
+
+  setTimeout(() => { isTransitioning = false; }, 650);
+}
+
+function nextPage() { goToPage(currentPage + 1); }
+function prevPage() { goToPage(currentPage - 1); }
+
+// Keyboard navigation
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') nextPage();
+  else if (e.key === 'ArrowLeft') prevPage();
+  else if (e.key === 'y' || e.key === 'Y') {
+    burstHearts(window.innerWidth/2, window.innerHeight/2, 30);
+    showToast('💝 Y = Yes！你是永远的 Yes！');
+  }
+});
+
+// Touch swipe
+let touchStartX = 0;
+document.addEventListener('touchstart', e => { touchStartX = e.touches[0].clientX; });
+document.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - touchStartX;
+  if (Math.abs(dx) > 60) {
+    if (dx < 0) nextPage(); else prevPage();
+  }
+});
+
+// ============================================================
+// TOAST
+// ============================================================
+const toast = document.getElementById('toast');
+function showToast(msg, duration = 3000) {
+  toast.textContent = msg;
+  toast.classList.add('show');
+  clearTimeout(toast._timeout);
+  toast._timeout = setTimeout(() => toast.classList.remove('show'), duration);
+}
+
+// ============================================================
+// HEART BURST
+// ============================================================
+function burstHearts(x, y, count = 14) {
+  const hearts = ['💕','💖','💗','💝','❤️','🩷','✨','💐','🌸','🌷'];
+  for (let i = 0; i < count; i++) {
+    const el = document.createElement('span');
+    el.className = 'heart-burst';
+    el.textContent = hearts[Math.floor(Math.random() * hearts.length)];
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.setProperty('--dx1', (Math.random() - 0.5) * 180 + 'px');
+    el.style.setProperty('--dy1', (Math.random() * -100 - 40) + 'px');
+    el.style.setProperty('--dx2', (Math.random() - 0.5) * 280 + 'px');
+    el.style.setProperty('--dy2', (Math.random() * -180 - 80) + 'px');
+    el.style.animationDuration = (Math.random() * 0.8 + 1) + 's';
+    document.body.appendChild(el);
+    el.addEventListener('animationend', () => el.remove());
+  }
+}
+
+// ============================================================
+// FIREWORK (for finale page)
+// ============================================================
+function spawnFirework(x, y, color = '#ff6b9d') {
+  const count = 20;
+  for (let i = 0; i < count; i++) {
+    const el = document.createElement('div');
+    el.className = 'firework';
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.background = color;
+    el.style.width = (Math.random() * 4 + 2) + 'px';
+    el.style.height = el.style.width;
+    const angle = (Math.PI * 2 / count) * i;
+    const dist = Math.random() * 100 + 50;
+    el.style.setProperty('--fx', Math.cos(angle) * dist + 'px');
+    el.style.setProperty('--fy', Math.sin(angle) * dist + 'px');
+    document.body.appendChild(el);
+    el.addEventListener('animationend', () => el.remove());
+  }
+}
+
+// ============================================================
+// STAR CANVAS
+// ============================================================
+const starsCanvas = document.getElementById('stars-canvas');
+const starsCtx = starsCanvas.getContext('2d');
+let stars = [], sw, sh;
+
+function resizeStars() {
+  sw = starsCanvas.width = window.innerWidth;
+  sh = starsCanvas.height = window.innerHeight;
+}
+resizeStars();
+window.addEventListener('resize', resizeStars);
+
+function createStars(count) {
+  stars = [];
+  for (let i = 0; i < count; i++) {
+    stars.push({
+      x: Math.random() * sw, y: Math.random() * sh,
+      r: Math.random() * 1.6 + 0.3,
+      twinkle: Math.random() * Math.PI * 2,
+      twinkleSpeed: Math.random() * 0.02 + 0.005,
+    });
+  }
+}
+createStars(200);
+window.addEventListener('resize', () => { resizeStars(); createStars(200); });
+
+function drawStars() {
+  starsCtx.clearRect(0, 0, sw, sh);
+  for (const s of stars) {
+    s.twinkle += s.twinkleSpeed;
+    const a = 0.35 + Math.sin(s.twinkle) * 0.35;
+    starsCtx.beginPath();
+    starsCtx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    starsCtx.fillStyle = `rgba(255,220,255,${a})`;
+    starsCtx.fill();
+  }
+  // shooting star
+  if (Math.random() < 0.006) {
+    const sx = Math.random() * sw, sy = Math.random() * sh * 0.5;
+    starsCtx.beginPath(); starsCtx.moveTo(sx, sy); starsCtx.lineTo(sx + 130, sy + 90);
+    starsCtx.strokeStyle = 'rgba(255,255,255,.65)'; starsCtx.lineWidth = 1.5; starsCtx.stroke();
+    starsCtx.beginPath(); starsCtx.moveTo(sx, sy); starsCtx.lineTo(sx + 40, sy + 28);
+    starsCtx.strokeStyle = 'rgba(255,255,255,1)'; starsCtx.lineWidth = 2; starsCtx.stroke();
+  }
+  requestAnimationFrame(drawStars);
+}
+drawStars();
+
+// ============================================================
+// PETAL CANVAS
+// ============================================================
+const petalsCanvas = document.getElementById('petals-canvas');
+const petalsCtx = petalsCanvas.getContext('2d');
+let petals = [];
+let pw, ph;
+
+function resizePetals() {
+  pw = petalsCanvas.width = window.innerWidth;
+  ph = petalsCanvas.height = window.innerHeight;
+}
+resizePetals();
+window.addEventListener('resize', resizePetals);
+
+function createPetal() {
+  return {
+    x: Math.random() * pw,
+    y: -20,
+    size: Math.random() * 10 + 6,
+    speedY: Math.random() * 0.8 + 0.4,
+    speedX: (Math.random() - 0.5) * 0.6,
+    rotation: Math.random() * 360,
+    rotSpeed: (Math.random() - 0.5) * 2,
+    opacity: Math.random() * 0.5 + 0.4,
+    color: ['#ffb3c6','#ff8fab','#ffc2d9','#fbb1bd','#ffe0e8'][Math.floor(Math.random()*5)],
+  };
+}
+
+// initial petals
+for (let i = 0; i < 40; i++) {
+  const p = createPetal();
+  p.y = Math.random() * ph;
+  petals.push(p);
+}
+
+function drawPetals() {
+  petalsCtx.clearRect(0, 0, pw, ph);
+  for (const p of petals) {
+    petalsCtx.save();
+    petalsCtx.translate(p.x, p.y);
+    petalsCtx.rotate(p.rotation * Math.PI / 180);
+    petalsCtx.globalAlpha = p.opacity;
+    // draw petal shape (ellipse)
+    petalsCtx.beginPath();
+    petalsCtx.ellipse(0, 0, p.size, p.size * 0.6, 0, 0, Math.PI * 2);
+    petalsCtx.fillStyle = p.color;
+    petalsCtx.fill();
+    petalsCtx.restore();
+
+    p.y += p.speedY;
+    p.x += p.speedX;
+    p.rotation += p.rotSpeed;
+    if (p.y > ph + 20) { Object.assign(p, createPetal()); p.y = -20; }
+    if (p.x > pw + 30) p.x = -30;
+    if (p.x < -30) p.x = pw + 30;
+  }
+  requestAnimationFrame(drawPetals);
+}
+drawPetals();
+
+// ============================================================
+// CAT SPAWNER
+// ============================================================
+const catEmojis = ['🐱','🐈','😺','😸','🐾'];
+function spawnCat() {
+  const cat = document.createElement('span');
+  cat.className = 'cat';
+  cat.textContent = catEmojis[Math.floor(Math.random() * catEmojis.length)];
+  cat.style.top = (Math.random() * 40 + 10) + '%';
+  document.body.appendChild(cat);
+  cat.addEventListener('animationend', () => cat.remove());
+}
+// Random cat appearances
+function scheduleCat() {
+  const delay = Math.random() * 20000 + 8000; // 8-28 seconds
+  setTimeout(() => {
+    spawnCat();
+    scheduleCat();
+  }, delay);
+}
+scheduleCat();
+// Start with one cat soon
+setTimeout(spawnCat, 3000);
+
+// ============================================================
+// PAGE 2: MEMORY ALBUM
+// ============================================================
+const albumMemories = [
+  { front: '🌟', back: '第一次遇见你\n心就怦怦跳' },
+  { front: '🎬', back: '一起看的\n第一场电影' },
+  { front: '🍰', back: '为你做的\n第一个蛋糕' },
+  { front: '🌧️', back: '下雨天\n一起躲过的屋檐' },
+  { front: '🎵', back: '属于我们的\n那首歌' },
+  { front: '💫', back: '每一个瞬间\n都是永恒' },
+];
+
+const albumGrid = document.getElementById('albumGrid');
+albumMemories.forEach((mem, i) => {
+  const card = document.createElement('div');
+  card.className = 'memory-card';
+  card.innerHTML = `
+    <div class="memory-card-inner">
+      <div class="memory-card-front">${mem.front}</div>
+      <div class="memory-card-back">${mem.back.replace(/\n/g,'<br>')}</div>
+    </div>`;
+  card.addEventListener('click', () => {
+    card.classList.toggle('flipped');
+    if (soundOn) playChime(780, 0.2);
+  });
+  albumGrid.appendChild(card);
+});
+
+// ============================================================
+// PAGE 3: TYPEWRITER
+// ============================================================
+const loveLetterText = `亲爱的${gfName||'宝贝'}：
+
+写这封信的时候，我满脑子都是你。
+
+我知道我让你难过了。每次看到你
+不高兴的样子，我的心就像被揪住
+一样。你是我生命中最美好的意外，
+是我想要用一生去守护的人。
+
+对不起，我不该那样做。
+请给我一个机会，让我用接下来的
+每一天来证明——你对我来说有多重要。
+
+我会改，说到做到。
+
+永远爱你的我 💌`;
+
+let typewriterTimer = null;
+const typewriterTextEl = document.getElementById('typewriterText');
+const typewriterCursor = document.getElementById('typewriterCursor');
+const restartBtn = document.getElementById('restartLetter');
+
+function startTypewriter() {
+  if (typewriterTimer) clearInterval(typewriterTimer);
+  typewriterTextEl.textContent = '';
+  typewriterCursor.style.display = 'inline-block';
+  restartBtn.style.display = 'none';
+
+  // Update text with current name
+  const text = `亲爱的${gfName||'宝贝'}：\n\n写这封信的时候，我满脑子都是你。\n\n我知道我让你难过了。每次看到你\n不高兴的样子，我的心就像被揪住\n一样。你是我生命中最美好的意外，\n是我想要用一生去守护的人。\n\n对不起，我不该那样做。\n请给我一个机会，让我用接下来的\n每一天来证明——你对我来说有多重要。\n\n我会改，说到做到。\n\n永远爱你的我 💌`;
+
+  let i = 0;
+  typewriterTimer = setInterval(() => {
+    if (i < text.length) {
+      typewriterTextEl.textContent += text[i];
+      i++;
+    } else {
+      clearInterval(typewriterTimer);
+      typewriterCursor.style.display = 'none';
+      restartBtn.style.display = 'inline-block';
+      // Heart rain on completion
+      for (let j = 0; j < 8; j++) {
+        setTimeout(() => burstHearts(
+          Math.random() * window.innerWidth * 0.7 + window.innerWidth * 0.15,
+          Math.random() * window.innerHeight * 0.4 + window.innerHeight * 0.2,
+          6
+        ), j * 200);
+      }
+      if (soundOn) playChime(1040, 0.5);
+    }
+  }, 45);
+}
+
+// ============================================================
+// PAGE 4: MINI GAME
+// ============================================================
+const gameContainer = document.getElementById('gameContainer');
+const gameBasket = document.getElementById('gameBasket');
+const gameScoreEl = document.getElementById('gameScore');
+const gameStartOverlay = document.getElementById('gameStartOverlay');
+const gameWinOverlay = document.getElementById('gameWinOverlay');
+let gameRunning = false;
+let gameScore = 0;
+let gameHearts = [];
+let basketX = 0;
+let gameRAF = null;
+
+function resetGame() {
+  gameRunning = false;
+  gameScore = 0;
+  gameHearts = [];
+  gameScoreEl.textContent = '0';
+  gameStartOverlay.classList.remove('hidden');
+  gameWinOverlay.classList.add('hidden');
+  if (gameRAF) cancelAnimationFrame(gameRAF);
+  // clear hearts
+  document.querySelectorAll('.game-heart').forEach(h => h.remove());
+}
+
+function startGame() {
+  resetGame();
+  gameRunning = true;
+  gameScore = 0;
+  gameHearts = [];
+  gameScoreEl.textContent = '0';
+  gameStartOverlay.classList.add('hidden');
+  gameWinOverlay.classList.add('hidden');
+  basketX = gameContainer.offsetWidth / 2 - 35;
+  gameBasket.style.left = basketX + 'px';
+  gameLoop();
+  if (soundOn) playChime(520, 0.15);
+}
+
+function spawnGameHeart() {
+  const heart = document.createElement('span');
+  heart.className = 'game-heart';
+  heart.textContent = ['💖','💗','💝','❤️','🩷'][Math.floor(Math.random()*5)];
+  heart.style.left = Math.random() * (gameContainer.offsetWidth - 30) + 'px';
+  heart.style.top = '-40px';
+  heart.style.animationDuration = (Math.random() * 2 + 2.5) + 's';
+  gameContainer.appendChild(heart);
+  const hData = { el: heart, x: parseFloat(heart.style.left), y: -40, speed: Math.random() * 1.5 + 1.5 };
+  gameHearts.push(hData);
+  heart.addEventListener('animationend', () => {
+    heart.remove();
+    const idx = gameHearts.findIndex(h => h.el === heart);
+    if (idx >= 0) gameHearts.splice(idx, 1);
+  });
+}
+
+function gameLoop() {
+  if (!gameRunning) return;
+
+  // Spawn hearts
+  if (Math.random() < 0.025 && gameHearts.length < 8) {
+    spawnGameHeart();
+  }
+
+  // Check collisions
+  const basketRect = gameBasket.getBoundingClientRect();
+  const containerRect = gameContainer.getBoundingClientRect();
+  const basketCenter = basketRect.left + basketRect.width / 2 - containerRect.left;
+  const basketTop = basketRect.top - containerRect.top;
+
+  for (let i = gameHearts.length - 1; i >= 0; i--) {
+    const h = gameHearts[i];
+    const heartEl = h.el;
+    const heartRect = heartEl.getBoundingClientRect();
+    const heartCenter = heartRect.left + heartRect.width/2 - containerRect.left;
+    const heartBottom = heartRect.top + heartRect.height - containerRect.top;
+
+    if (heartBottom >= basketTop - 5 && heartBottom <= basketTop + 40 &&
+        Math.abs(heartCenter - basketCenter) < 50) {
+      // Caught!
+      gameScore++;
+      gameScoreEl.textContent = gameScore;
+      heartEl.remove();
+      gameHearts.splice(i, 1);
+      if (soundOn) playChime(880 + gameScore * 40, 0.2);
+
+      // Small burst at catch point
+      burstHearts(heartRect.left + heartRect.width/2, heartRect.top, 4);
+
+      if (gameScore >= 10) {
+        gameRunning = false;
+        gameWinOverlay.classList.remove('hidden');
+        burstHearts(window.innerWidth/2, window.innerHeight/2, 35);
+        if (soundOn) { playChime(1040, 0.5); setTimeout(() => playChime(1320, 0.5), 300); }
+      }
+    }
+  }
+
+  gameRAF = requestAnimationFrame(gameLoop);
+}
+
+// Basket movement
+function moveBasket(clientX) {
+  if (!gameRunning) return;
+  const rect = gameContainer.getBoundingClientRect();
+  let x = clientX - rect.left - 35;
+  x = Math.max(0, Math.min(x, rect.width - 70));
+  basketX = x;
+  gameBasket.style.left = x + 'px';
+}
+
+gameContainer.addEventListener('mousemove', e => moveBasket(e.clientX));
+gameContainer.addEventListener('touchmove', e => {
+  e.preventDefault();
+  moveBasket(e.touches[0].clientX);
+}, {passive: false});
+
+// ============================================================
+// PAGE 5: SIGNATURE PAD
+// ============================================================
+const sigCanvas = document.getElementById('signaturePad');
+const sigCtx = sigCanvas.getContext('2d');
+let sigDrawing = false;
+let sigDrawn = false;
+
+function resizeSigPad() {
+  const rect = sigCanvas.parentElement.getBoundingClientRect();
+  sigCanvas.width = rect.width - 64;
+  sigCanvas.height = 100;
+  sigCtx.strokeStyle = '#ff6b9d';
+  sigCtx.lineWidth = 2.5;
+  sigCtx.lineCap = 'round';
+  sigCtx.lineJoin = 'round';
+}
+resizeSigPad();
+window.addEventListener('resize', resizeSigPad);
+
+function getSigPos(e) {
+  const rect = sigCanvas.getBoundingClientRect();
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  return { x: clientX - rect.left, y: clientY - rect.top };
+}
+
+sigCanvas.addEventListener('mousedown', e => {
+  sigDrawing = true; sigDrawn = true;
+  const p = getSigPos(e);
+  sigCtx.beginPath(); sigCtx.moveTo(p.x, p.y);
+});
+sigCanvas.addEventListener('mousemove', e => {
+  if (!sigDrawing) return;
+  const p = getSigPos(e);
+  sigCtx.lineTo(p.x, p.y); sigCtx.stroke();
+});
+sigCanvas.addEventListener('mouseup', () => sigDrawing = false);
+sigCanvas.addEventListener('mouseleave', () => sigDrawing = false);
+sigCanvas.addEventListener('touchstart', e => {
+  e.preventDefault(); sigDrawing = true; sigDrawn = true;
+  const p = getSigPos(e);
+  sigCtx.beginPath(); sigCtx.moveTo(p.x, p.y);
+});
+sigCanvas.addEventListener('touchmove', e => {
+  e.preventDefault(); if (!sigDrawing) return;
+  const p = getSigPos(e);
+  sigCtx.lineTo(p.x, p.y); sigCtx.stroke();
+});
+sigCanvas.addEventListener('touchend', () => sigDrawing = false);
+
+function clearSignature() {
+  sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+  sigDrawn = false;
+  document.getElementById('stampArea').innerHTML = '';
+}
+
+function signPromise() {
+  if (!sigDrawn) {
+    showToast('请先在签名区签字哦～ ✍️');
+    return;
+  }
+  document.getElementById('stampArea').innerHTML = '<span class="stamp">承诺生效 💍</span>';
+  burstHearts(window.innerWidth/2, window.innerHeight/2, 25);
+  showToast('📜 承诺书已生效！一辈子有效～');
+  if (soundOn) {
+    playChime(660, 0.2);
+    setTimeout(() => playChime(880, 0.3), 200);
+    setTimeout(() => playChime(1100, 0.5), 400);
+  }
+}
+
+// ============================================================
+// FINALE PAGE TRIGGER
+// ============================================================
+// When user reaches page 5 (finale), spawn fireworks periodically
+let finaleInterval = null;
+const origGoToPage = goToPage;
+goToPage = function(target) {
+  origGoToPage(target);
+  if (target === 5) {
+    // Start firework show
+    if (finaleInterval) clearInterval(finaleInterval);
+    finaleInterval = setInterval(() => {
+      spawnFirework(
+        Math.random() * window.innerWidth * 0.6 + window.innerWidth * 0.2,
+        Math.random() * window.innerHeight * 0.5 + window.innerHeight * 0.1,
+        ['#ff6b9d','#c44dff','#ff99cc','#ffd700','#ff69b4'][Math.floor(Math.random()*5)]
+      );
+    }, 600);
+    setTimeout(() => { if (finaleInterval) clearInterval(finaleInterval); }, 10000);
+  } else {
+    if (finaleInterval) { clearInterval(finaleInterval); finaleInterval = null; }
+  }
+};
+
+// ============================================================
+// INIT
+// ============================================================
+// Page 2 album was already built above
+// Reset game initially
+resetGame();
+
+console.log('💕 道歉网站已就绪！');
+console.log('💡 提示：');
+console.log('  - 顶部输入框可以修改女朋友的名字');
+console.log('  - 底部导航切换6个页面');
+console.log('  - 键盘 ← → 翻页，按 Y 触发彩蛋');
+console.log('  - 右上角按钮开关音效');
+console.log('  - 第4页有接爱心小游戏');
+console.log('  - 第5页可以Canvas签名');
+console.log('  - 手机支持左右滑动翻页');
+</script>
+
+</body>
+</html>
